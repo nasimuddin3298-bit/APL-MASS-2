@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>Akij Stuff mass 2 v5.9.4 Android Excel Download</title>
+<title>Akij Stuff mass 2 v5.9.5 Android Excel Download</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; background: #f0f4f8; color: #1a202c; }
@@ -156,7 +156,7 @@
     <div style="text-align:center;margin-top:12px;">
       <button onclick="resetLogin()" style="background:none;border:none;color:#e53e3e;text-decoration:underline;cursor:pointer;font-size:0.85rem;">🔄 ডিফল্টে রিসেট করুন</button>
     </div>
-    <p class="version-text">v5.9.4 Android Excel Download</p>
+    <p class="version-text">v5.9.5 Android Excel Download</p>
     <p class="developer-text">👨‍💻 Developer: Nasim Uddin</p>
   </div>
 </div>
@@ -788,41 +788,59 @@ function buildPeriodRows(startDate,endDate){
 }
 async function saveRowsAsXlsx(rows,fileName){
  if(typeof XLSX==='undefined') return alert('Excel লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ চালু করে আবার চেষ্টা করুন।');
- let a=null, url=null;
+ let a=null, objectUrl=null;
  try {
    const ws=XLSX.utils.aoa_to_sheet(rows);
    ws['!cols']=[{wch:24},{wch:18},{wch:16},{wch:12},{wch:12},{wch:18},{wch:16},{wch:16}];
    const wb=XLSX.utils.book_new();
    XLSX.utils.book_append_sheet(wb,ws,'মেস হিসাব');
-   const bytes=XLSX.write(wb,{bookType:'xlsx',type:'array'});
-   const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
-   const name=(String(fileName||'APL_Mess_Report.xlsx').endsWith('.xlsx')?String(fileName):String(fileName)+'.xlsx');
+   // Build a real XLSX byte array (not a text/binary string).
+   const bytes=XLSX.write(wb,{bookType:'xlsx',type:'array',compression:true});
+   const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+   const blob=new Blob([bytes],{type:mime});
+   const name=String(fileName||'APL_Mess_Report.xlsx').toLowerCase().endsWith('.xlsx')
+     ? String(fileName) : String(fileName||'APL_Mess_Report')+'.xlsx';
 
-   // Android Chrome/WebView: prefer the native share sheet when file sharing is supported.
-   // The user can choose Files / Save to device from the Android share menu.
+   // Best option in Android: pass the actual File to the native share sheet.
    try {
-     const file=new File([blob],name,{type:blob.type,lastModified:Date.now()});
-     if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})) {
+     const file=new File([blob],name,{type:mime,lastModified:Date.now()});
+     if(typeof navigator.share==='function' && typeof navigator.canShare==='function' && navigator.canShare({files:[file]})) {
        await navigator.share({files:[file],title:name,text:'APL MASS Excel হিসাব'});
-       alert('Android শেয়ার মেনু থেকে Files / Save to device নির্বাচন করে ফাইলটি সংরক্ষণ করুন।');
        return;
      }
    } catch(shareErr) {
-     if(shareErr && shareErr.name==='AbortError') return; // User closed the share sheet.
-     console.warn('Native file sharing unavailable; trying browser download.',shareErr);
+     if(shareErr && shareErr.name==='AbortError') return;
+     console.warn('Android file sharing unavailable; using download fallback.',shareErr);
    }
 
-   // Fallback for Android WebViews that support the HTML download attribute.
-   url=URL.createObjectURL(blob);
-   a=document.createElement('a');
-   a.href=url; a.download=name; a.setAttribute('type',blob.type);
-   a.style.position='fixed'; a.style.left='-9999px'; document.body.appendChild(a);
-   a.click();
-   setTimeout(()=>{ try{if(a)a.remove();}catch(e){} try{if(url)URL.revokeObjectURL(url);}catch(e){} },120000);
-   alert('ডাউনলোডের অনুরোধ পাঠানো হয়েছে। Downloads ফোল্ডার পরীক্ষা করুন। ফাইল না এলে এই অ্যাপের WebView ডাউনলোড সমর্থন করছে না—Chrome-এ একই লিংক খুলে ডাউনলোড করুন।');
+   // Some Android WebView wrappers corrupt blob: URLs. Try a base64 data URL first.
+   if(typeof FileReader!=='undefined' && blob.size <= 5*1024*1024) {
+     const dataUrl=await new Promise((resolve,reject)=>{
+       const reader=new FileReader();
+       reader.onload=()=>resolve(reader.result);
+       reader.onerror=()=>reject(reader.error||new Error('ফাইল পড়া যায়নি'));
+       reader.readAsDataURL(blob);
+     });
+     a=document.createElement('a');
+     a.href=dataUrl; a.download=name; a.setAttribute('type',mime);
+     a.style.position='fixed'; a.style.left='-9999px';
+     document.body.appendChild(a); a.click();
+     setTimeout(()=>{try{a&&a.remove();}catch(e){}},30000);
+     alert('Excel ফাইল তৈরির কাজ সম্পন্ন হয়েছে। ফোনের Downloads ফোল্ডার পরীক্ষা করুন। যদি ফাইল না আসে বা ZIP হিসেবে সেভ হয়, তাহলে WebIntoApp-এর Download Handler আপডেট প্রয়োজন।');
+     return;
+   }
+
+   // Large-file fallback for browsers that implement the standard download attribute.
+   if(navigator.msSaveOrOpenBlob){navigator.msSaveOrOpenBlob(blob,name);return;}
+   objectUrl=URL.createObjectURL(blob);
+   a=document.createElement('a'); a.href=objectUrl; a.download=name;
+   a.setAttribute('type',mime); a.style.position='fixed'; a.style.left='-9999px';
+   document.body.appendChild(a); a.click();
+   setTimeout(()=>{try{a&&a.remove();}catch(e){} try{objectUrl&&URL.revokeObjectURL(objectUrl);}catch(e){}},30000);
+   alert('Excel ফাইল তৈরি হয়েছে। Downloads ফোল্ডার পরীক্ষা করুন।');
  } catch(err) {
    console.error('Excel download failed:',err);
-   alert('Excel ফাইল তৈরি বা পাঠানো যায়নি। আবার চেষ্টা করুন।');
+   alert('Excel ফাইল তৈরি বা সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।');
  }
 }
 function downloadPeriodExcel(){const p=activePeriod();if(!p)return alert('আগে হিসাবের সময়সীমা নির্ধারণ করুন।');saveRowsAsXlsx(buildPeriodRows(p.startDate,p.endDate),'APL_Mess_'+p.startDate+'_to_'+p.endDate+'.xlsx');}
