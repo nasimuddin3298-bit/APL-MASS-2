@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>Akij Stuff mass 2 v5.9.5 Android Excel Download</title>
+<title>Akij Stuff mass 2 v5.9.6 Android Excel Download</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; background: #f0f4f8; color: #1a202c; }
@@ -156,7 +156,7 @@
     <div style="text-align:center;margin-top:12px;">
       <button onclick="resetLogin()" style="background:none;border:none;color:#e53e3e;text-decoration:underline;cursor:pointer;font-size:0.85rem;">🔄 ডিফল্টে রিসেট করুন</button>
     </div>
-    <p class="version-text">v5.9.5 Android Excel Download</p>
+    <p class="version-text">v5.9.6 Android Excel Download</p>
     <p class="developer-text">👨‍💻 Developer: Nasim Uddin</p>
   </div>
 </div>
@@ -794,52 +794,30 @@ async function saveRowsAsXlsx(rows,fileName){
    ws['!cols']=[{wch:24},{wch:18},{wch:16},{wch:12},{wch:12},{wch:18},{wch:16},{wch:16}];
    const wb=XLSX.utils.book_new();
    XLSX.utils.book_append_sheet(wb,ws,'মেস হিসাব');
-   // Build a real XLSX byte array (not a text/binary string).
+   // Generate a valid XLSX archive as bytes, then use only the standard
+   // same-WebView Blob URL download. Do not invoke navigator.share or intents.
    const bytes=XLSX.write(wb,{bookType:'xlsx',type:'array',compression:true});
    const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
    const blob=new Blob([bytes],{type:mime});
    const name=String(fileName||'APL_Mess_Report.xlsx').toLowerCase().endsWith('.xlsx')
      ? String(fileName) : String(fileName||'APL_Mess_Report')+'.xlsx';
-
-   // Best option in Android: pass the actual File to the native share sheet.
-   try {
-     const file=new File([blob],name,{type:mime,lastModified:Date.now()});
-     if(typeof navigator.share==='function' && typeof navigator.canShare==='function' && navigator.canShare({files:[file]})) {
-       await navigator.share({files:[file],title:name,text:'APL MASS Excel হিসাব'});
-       return;
-     }
-   } catch(shareErr) {
-     if(shareErr && shareErr.name==='AbortError') return;
-     console.warn('Android file sharing unavailable; using download fallback.',shareErr);
-   }
-
-   // Some Android WebView wrappers corrupt blob: URLs. Try a base64 data URL first.
-   if(typeof FileReader!=='undefined' && blob.size <= 5*1024*1024) {
-     const dataUrl=await new Promise((resolve,reject)=>{
-       const reader=new FileReader();
-       reader.onload=()=>resolve(reader.result);
-       reader.onerror=()=>reject(reader.error||new Error('ফাইল পড়া যায়নি'));
-       reader.readAsDataURL(blob);
-     });
-     a=document.createElement('a');
-     a.href=dataUrl; a.download=name; a.setAttribute('type',mime);
-     a.style.position='fixed'; a.style.left='-9999px';
-     document.body.appendChild(a); a.click();
-     setTimeout(()=>{try{a&&a.remove();}catch(e){}},30000);
-     alert('Excel ফাইল তৈরির কাজ সম্পন্ন হয়েছে। ফোনের Downloads ফোল্ডার পরীক্ষা করুন। যদি ফাইল না আসে বা ZIP হিসেবে সেভ হয়, তাহলে WebIntoApp-এর Download Handler আপডেট প্রয়োজন।');
-     return;
-   }
-
-   // Large-file fallback for browsers that implement the standard download attribute.
-   if(navigator.msSaveOrOpenBlob){navigator.msSaveOrOpenBlob(blob,name);return;}
    objectUrl=URL.createObjectURL(blob);
-   a=document.createElement('a'); a.href=objectUrl; a.download=name;
-   a.setAttribute('type',mime); a.style.position='fixed'; a.style.left='-9999px';
-   document.body.appendChild(a); a.click();
-   setTimeout(()=>{try{a&&a.remove();}catch(e){} try{objectUrl&&URL.revokeObjectURL(objectUrl);}catch(e){}},30000);
-   alert('Excel ফাইল তৈরি হয়েছে। Downloads ফোল্ডার পরীক্ষা করুন।');
+   a=document.createElement('a');
+   a.href=objectUrl;
+   a.download=name;
+   a.setAttribute('type',mime);
+   a.style.display='none';
+   document.body.appendChild(a);
+   a.click();
+   // Cleanup after the WebView has had time to consume the Blob URL.
+   setTimeout(()=>{
+     try{if(a&&a.parentNode)a.parentNode.removeChild(a);}catch(e){}
+     try{if(objectUrl)URL.revokeObjectURL(objectUrl);}catch(e){}
+   },60000);
  } catch(err) {
    console.error('Excel download failed:',err);
+   try{if(a&&a.parentNode)a.parentNode.removeChild(a);}catch(e){}
+   try{if(objectUrl)URL.revokeObjectURL(objectUrl);}catch(e){}
    alert('Excel ফাইল তৈরি বা সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।');
  }
 }
