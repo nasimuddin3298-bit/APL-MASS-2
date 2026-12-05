@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>Akij Stuff mass 2 v5.8 Common Member</title>
+<title>Akij Stuff mass 2 v5.9 Period Manager</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; background: #f0f4f8; color: #1a202c; }
@@ -107,7 +107,7 @@
   .logout-bar button { background: #e53e3e; color: white; border: none; padding: 8px 16px; border-radius: 6px; font-size: 0.85rem; cursor: pointer; font-weight: 600; }
   .logout-bar button:hover { background: #c53030; }
   .cache-bust-notice { background: #fed7d7; color: #c53030; padding: 15px; border-radius: 8px; text-align: center; margin-bottom: 15px; font-weight: 600; border: 1px solid #fc8181; }
-  @media print { .tabs, button, .no-print, #loginScreen, .logout-bar { display: none !important; } .section { display: block !important; } body { background: white; } .card { box-shadow: none; border: 1px solid #e2e8f0; } }
+  @media print { .tabs, button, .no-print, #loginScreen, .logout-bar { display: none !important; } .container{max-width:100%;padding:0} table{page-break-inside:auto} tr{page-break-inside:avoid;page-break-after:auto} .section { display: block !important; } body { background: white; } .card { box-shadow: none; border: 1px solid #e2e8f0; } }
 </style>
 </head>
 <body>
@@ -115,7 +115,7 @@
 <!-- CACHE BUST: Force reload if old version detected -->
 <script>
 (function() {
-  var APP_VERSION = '5.8';
+  var APP_VERSION = '5.9';
   var stored = localStorage.getItem('akij_mass2_version');
   if (stored && stored !== APP_VERSION) {
     localStorage.setItem('akij_mass2_version', APP_VERSION);
@@ -154,7 +154,7 @@
     <div style="text-align:center;margin-top:12px;">
       <button onclick="resetLogin()" style="background:none;border:none;color:#e53e3e;text-decoration:underline;cursor:pointer;font-size:0.85rem;">🔄 ডিফল্টে রিসেট করুন</button>
     </div>
-    <p class="version-text">v5.8 Common Member</p>
+    <p class="version-text">v5.9 Period Manager</p>
     <p class="developer-text">👨‍💻 Developer: Nasim Uddin</p>
   </div>
 </div>
@@ -344,6 +344,17 @@
   <div id="settings" class="section">
     <div class="card admin-only">
       <h2>⚙️ ম্যানেজার সেটিংস</h2>
+      <div class="settings-box" id="periodManagerBox">
+        <h3>📅 হিসাবের সময়সীমা পরিচালনা</h3>
+        <p class="info-box">এখানে হিসাবের শুরুর ও শেষের তারিখ দিন। পুরোনো হিসাব মুছে যাবে না। নতুন সময়সীমার রিপোর্টে শুধু নির্বাচিত তারিখের তথ্য গণনা হবে।</p>
+        <div class="two-col"><div><label>হিসাব শুরুর তারিখ</label><input type="date" id="periodStart"></div><div><label>হিসাব শেষের তারিখ</label><input type="date" id="periodEnd"></div></div>
+        <button class="action" onclick="activatePeriod()">💾 সময়সীমা চালু / পরিবর্তন</button><button class="action secondary" onclick="downloadPeriodExcel()">📥 বর্তমান হিসাব Excel ডাউনলোড</button>
+        <p id="activePeriodLabel" style="font-weight:700;margin-top:10px"></p>
+        <hr><h3>📚 পুরোনো হিসাব সংরক্ষণ</h3>
+        <button class="action secondary" onclick="archiveActivePeriod()">পুরোনো সময়সীমা বন্ধ ও আর্কাইভ করুন</button>
+        <div id="periodArchiveList"></div>
+        <p class="info-box">মনে রাখবেন: অ্যাপ বন্ধ থাকলে নির্দিষ্ট তারিখে নিজে থেকে কাজ করতে পারে না। সময়সীমা শেষ হওয়ার পর অ্যাপ খুলে ম্যানেজার আর্কাইভ করবেন।</p>
+      </div>
       <div class="settings-box">
         <h3>👤 ম্যানেজার লগইন পরিবর্তন</h3>
         <div class="current-cred">
@@ -383,7 +394,7 @@
 </div>
 
 <div style="text-align:center;padding:15px;color:#a0aec0;font-size:0.75rem;">
-  👨‍💻 Developer: Nasim Uddin | Akij Stuff mass 2 v5.8
+  👨‍💻 Developer: Nasim Uddin | Akij Stuff mass 2 v5.9
 </div>
 
 <!-- Firebase SDK -->
@@ -391,6 +402,7 @@
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-functions.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
 <script>
 // ========== FIREBASE CLOUD SYNC ==========
@@ -444,6 +456,7 @@ function refreshDataViews() {
   renderAllMonths();
   updateSettingsDisplay();
   populateSettingsMemberSelect();
+  refreshPeriodSettings();
   if (currentRole === 'member' && currentMemberIdx !== null) {
     const wm = data.members[currentMemberIdx];
     const welcomeName = document.getElementById('welcomeMemberName');
@@ -502,7 +515,7 @@ async function syncFromFirebase() {
 
 // ========== CACHE BUST ==========
 (function() {
-  var APP_VERSION = '5.8';
+  var APP_VERSION = '5.9';
   var stored = localStorage.getItem('akij_mass2_version');
   if (stored && stored !== APP_VERSION) {
     localStorage.setItem('akij_mass2_version', APP_VERSION);
@@ -693,29 +706,76 @@ function loadData() {
   }
   return { members: [], meals: {}, bazar: {}, deposits: {}, settings: {} };
 }
-function saveData(dataToSave) {
-  // Members are view-only; only the manager session can save changes.
-  if (currentRole !== 'admin') {
-    alert('শুধু ম্যানেজার ডাটা পরিবর্তন করতে পারবেন।');
+async function saveData(dataToSave) {
+  if (currentRole !== 'admin') { alert('শুধু ম্যানেজার ডাটা পরিবর্তন করতে পারবেন।'); return false; }
+  (dataToSave.members || []).forEach(m => { delete m.username; delete m.password; });
+  if (!(useFirebase && db && auth && auth.currentUser)) {
+    setSyncStatus('⚠️ Firebase সংযোগ নেই — ক্লাউডে সেভ হয়নি', true);
+    alert('সেভ করা যায়নি। ইন্টারনেট ও Firebase লগইন পরীক্ষা করুন।');
     return false;
   }
-  (dataToSave.members || []).forEach(m => { delete m.username; delete m.password; });
-  localStorage.setItem('akij_stuff_mass2_data_v2', JSON.stringify(dataToSave));
-  if (useFirebase && db && auth && auth.currentUser && currentRole === 'admin') {
-    setSyncStatus('☁️ ক্লাউডে সংরক্ষণ হচ্ছে...');
-    db.collection('akij_mass2').doc('main_data').set(dataToSave)
-      .then(() => setSyncStatus('☁️ ডাটা ক্লাউডে সংরক্ষণ হয়েছে'))
-      .catch(e => {
-        console.error('Firebase save failed:', e);
-        setSyncStatus('☁️ ক্লাউডে সেভ হয়নি: ' + (e.message || 'Rules/নেটওয়ার্ক পরীক্ষা করুন'), true);
-        alert('ডাটা এই মোবাইলে সেভ হয়েছে, কিন্তু ক্লাউডে সেভ হয়নি। ইন্টারনেট ও Firebase Rules পরীক্ষা করুন।');
-      });
-  } else {
-    setSyncStatus('⚠️ শুধু এই মোবাইলে সেভ হয়েছে; Firebase সংযুক্ত নয়', true);
+  try {
+    setSyncStatus('⏳ সংরক্ষণ হচ্ছে...');
+    await db.collection('akij_mass2').doc('main_data').set(dataToSave);
+    localStorage.setItem('akij_stuff_mass2_data_v2', JSON.stringify(dataToSave));
+    setSyncStatus('✓ সফলভাবে ক্লাউডে সেভ হয়েছে');
+    return true;
+  } catch (e) {
+    console.error('Firebase save failed:', e);
+    // Roll back the in-memory data to the last confirmed local/cloud copy to avoid duplicate entries.
+    const lastGood = localStorage.getItem('akij_stuff_mass2_data_v2');
+    if (lastGood) { try { data = JSON.parse(lastGood); refreshDataViews(); } catch (_) {} }
+    setSyncStatus('✕ সেভ ব্যর্থ: ' + (e.message || 'নেটওয়ার্ক/অনুমতি পরীক্ষা করুন'), true);
+    alert('ক্লাউডে সেভ হয়নি। আগের নিশ্চিত ডাটা ফিরিয়ে আনা হয়েছে। আবার তথ্য দিয়ে চেষ্টা করুন।');
+    return false;
   }
-  return true;
 }
 let data = loadData();
+
+// ========== CUSTOM ACCOUNTING PERIOD / ARCHIVE / XLSX ==========
+function activePeriod() { return data.settings && data.settings.activePeriod ? data.settings.activePeriod : null; }
+function periodLabel(p) { return p ? (p.startDate + ' থেকে ' + p.endDate) : 'এখনো হিসাবের সময়সীমা নির্ধারণ করা হয়নি'; }
+function refreshPeriodSettings() {
+  const p=activePeriod();
+  if ($('periodStart') && p) { $('periodStart').value=p.startDate; $('periodEnd').value=p.endDate; }
+  if ($('activePeriodLabel')) $('activePeriodLabel').textContent='চালু সময়সীমা: '+periodLabel(p);
+  const box=$('periodArchiveList');
+  if(box){ const a=(data.settings.archives||[]); box.innerHTML=a.length?'<ul>'+a.map((x,i)=>`<li>${x.startDate} – ${x.endDate} | মিল ${x.totalMeals||0} | বাজার ${Number(x.totalBazar||0).toFixed(2)} টাকা <button class="small" onclick="downloadArchivedExcel(${i})">Excel</button></li>`).join('')+'</ul>':'<p>এখনো কোনো আর্কাইভ নেই।</p>'; }
+}
+async function activatePeriod(){
+  if(currentRole!=='admin') return alert('শুধু ম্যানেজার সময়সীমা পরিবর্তন করতে পারবেন।');
+  const startDate=$('periodStart').value, endDate=$('periodEnd').value;
+  if(!startDate||!endDate||startDate>endDate) return alert('সঠিক শুরুর ও শেষের তারিখ দিন।');
+  const old=activePeriod();
+  if(old && (old.startDate!==startDate||old.endDate!==endDate) && !confirm('সময় সীমা পরিবর্তন করবেন? আগের কোনো ডাটা মুছে যাবে না।')) return;
+  data.settings.activePeriod={startDate,endDate,activatedAt:new Date().toISOString()};
+  if(await saveData(data)){refreshPeriodSettings();alert('নতুন হিসাবের সময়সীমা চালু হয়েছে। আগের হিসাব অক্ষত আছে।');}
+}
+async function archiveActivePeriod(){
+  if(currentRole!=='admin') return alert('শুধু ম্যানেজার আর্কাইভ করতে পারবেন।');
+  const p=activePeriod(); if(!p) return alert('আগে হিসাবের সময়সীমা নির্ধারণ করুন।');
+  data.settings.archives=data.settings.archives||[];
+  if(data.settings.archives.some(x=>x.startDate===p.startDate&&x.endDate===p.endDate)) return alert('এই সময়সীমা আগে থেকেই আর্কাইভ করা আছে।');
+  const r=calcRange(p.startDate,p.endDate);
+  const members=data.members.map((m,i)=>({name:m.name,dept:m.dept||'',deposit:r.personDeposits[i],meals:r.personMeals[i],mealRate:r.mealRate,cost:r.personCost[i],memberReceives:Math.max(0,r.personBalance[i]),messReceives:Math.max(0,-r.personBalance[i])}));
+  data.settings.archives.push({startDate:p.startDate,endDate:p.endDate,totalMeals:r.totalMeals,totalBazar:r.totalBazar,mealRate:r.mealRate,members,archivedAt:new Date().toISOString()});
+  if(await saveData(data)){delete data.settings.activePeriod; if(await saveData(data)){refreshPeriodSettings();alert('পুরোনো হিসাব আর্কাইভ হয়েছে। নতুন হিসাব শুরু করতে নতুন তারিখ নির্বাচন করুন।');}}
+}
+function buildPeriodRows(startDate,endDate){
+ const r=calcRange(startDate,endDate);
+ const rows=[['সদস্যের নাম','বিভাগ','জমা টাকা','মোট মিল','মিল রেট','মোট মিল খরচ','সদস্য পাবে','মেস পাবে']];
+ data.members.forEach((m,i)=>rows.push([m.name,m.dept||'',r.personDeposits[i],r.personMeals[i],r.mealRate,r.personCost[i],Math.max(0,r.personBalance[i]),Math.max(0,-r.personBalance[i])]));
+ rows.push(['সর্বমোট','',r.personDeposits.reduce((a,b)=>a+b,0),r.totalMeals,r.mealRate,r.personCost.reduce((a,b)=>a+b,0),r.personBalance.reduce((a,b)=>a+Math.max(0,b),0),r.personBalance.reduce((a,b)=>a+Math.max(0,-b),0)]);
+ rows.push([]); rows.push(['মোট বাজার খরচ',r.totalBazar]); rows.push(['হিসাবের সময়সীমা',startDate+' থেকে '+endDate]);
+ return rows;
+}
+function saveRowsAsXlsx(rows,fileName){
+ if(typeof XLSX==='undefined') return alert('Excel লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ দিয়ে আবার চেষ্টা করুন।');
+ const ws=XLSX.utils.aoa_to_sheet(rows); ws['!cols']=[{wch:24},{wch:18},{wch:16},{wch:12},{wch:12},{wch:18},{wch:16},{wch:16}];
+ const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'মেস হিসাব'); XLSX.writeFile(wb,fileName);
+}
+function downloadPeriodExcel(){const p=activePeriod();if(!p)return alert('আগে হিসাবের সময়সীমা নির্ধারণ করুন।');saveRowsAsXlsx(buildPeriodRows(p.startDate,p.endDate),'APL_Mess_'+p.startDate+'_to_'+p.endDate+'.xlsx');}
+function downloadArchivedExcel(i){const a=(data.settings.archives||[])[i];if(!a)return;const rows=[['সদস্যের নাম','বিভাগ','জমা টাকা','মোট মিল','মিল রেট','মোট মিল খরচ','সদস্য পাবে','মেস পাবে'],...(a.members||[]).map(m=>[m.name,m.dept,m.deposit,m.meals,m.mealRate,m.cost,m.memberReceives,m.messReceives]),[],['মোট মিল',a.totalMeals],['মোট বাজার',a.totalBazar],['মিল রেট',a.mealRate],['সময়',a.startDate+' থেকে '+a.endDate]];saveRowsAsXlsx(rows,'APL_Archive_'+a.startDate+'_to_'+a.endDate+'.xlsx');}
 
 // ========== MONTH DROPDOWNS ==========
 function populateMonths() {
@@ -766,7 +826,7 @@ function renderMembers() {
   updatePersonSelects();
 }
 
-function addMember() {
+async function addMember() {
   if (currentRole !== 'admin') { alert('শুধু ম্যানেজার সদস্য যোগ করতে পারবেন!'); return; }
   const name = $('memberName').value.trim();
   const dept = $('memberDept').value.trim();
@@ -774,16 +834,16 @@ function addMember() {
   if (!name) return alert('নাম লিখুন!');
   if (!dept) return alert('বিভাগ/ডিপার্টমেন্ট লিখুন!');
   data.members.push({ name, dept, phone });
-  saveData(data);
+  if (!(await saveData(data))) return;
   $('memberName').value = ''; $('memberDept').value = ''; $('memberPhone').value = '';
   renderMembers();
   populateSettingsMemberSelect();
 }
-function deleteMember(idx) {
+async function deleteMember(idx) {
   if (currentRole !== 'admin') { alert('শুধু ম্যানেজার সদস্য মুছতে পারবেন!'); return; }
   if (!confirm('মুছে ফেলবেন?')) return;
   data.members.splice(idx, 1);
-  saveData(data);
+  if (!(await saveData(data))) return;
   renderMembers();
   populateSettingsMemberSelect();
 }
@@ -805,14 +865,15 @@ function renderMealInputs() {
   });
   div.innerHTML = html;
 }
-function saveMeals() {
+async function saveMeals() {
   if (currentRole !== 'admin') { alert('শুধু ম্যানেজার মিল এন্ট্রি করতে পারবেন!'); return; }
   const date = $('mealDate').value;
   if (!date) return alert('তারিখ নির্বাচন করুন!');
+  const ap=activePeriod(); if(ap&&(date<ap.startDate||date>ap.endDate)) return alert('তারিখটি চালু হিসাবের সময়সীমার বাইরে।');
   const meals = {};
   data.members.forEach((m, i) => { meals[i] = $(`meal_${i}`).checked ? 1 : 0; });
   data.meals[date] = meals;
-  saveData(data);
+  if (!(await saveData(data))) return;
   populateMonths();
   renderMealTable();
   alert('মিল সেভ হয়েছে!');
@@ -841,25 +902,26 @@ function renderMealTable() {
   html += '<td class="no-print"></td></tr></table></div>';
   $('mealTable').innerHTML = html;
 }
-function deleteMeal(date) {
+async function deleteMeal(date) {
   if (currentRole !== 'admin') { alert('শুধু ম্যানেজার মিল মুছতে পারবেন!'); return; }
   if (!confirm(date + ' তারিখের মিল মুছবেন?')) return;
   delete data.meals[date];
-  saveData(data);
+  if (!(await saveData(data))) return;
   renderMealTable();
 }
 
 // ========== BAZAR ==========
-function addBazar() {
+async function addBazar() {
   if (currentRole !== 'admin') { alert('শুধু ম্যানেজার বাজার যোগ করতে পারবেন!'); return; }
   const date = $('bazarDate').value;
   const personIdx = $('bazarPerson').value;
   const desc = $('bazarDesc').value.trim();
   const amount = parseFloat($('bazarAmount').value);
   if (!date || !desc || isNaN(amount) || amount <= 0) return alert('সব তথ্য সঠিকভাবে পূরণ করুন!');
+  const ap=activePeriod(); if(ap&&(date<ap.startDate||date>ap.endDate)) return alert('তারিখটি চালু হিসাবের সময়সীমার বাইরে।');
   if (!data.bazar[date]) data.bazar[date] = [];
   data.bazar[date].push({ personIdx: parseInt(personIdx), desc, amount });
-  saveData(data);
+  if (!(await saveData(data))) return;
   populateMonths();
   renderBazarTable();
   $('bazarDesc').value = ''; $('bazarAmount').value = '';
@@ -881,25 +943,26 @@ function renderBazarTable() {
   html += `<tr style="font-weight:700;background:#ebf8ff"><td colspan="4">মোট বাজার</td><td>${total}</td><td class="no-print"></td></tr></table>`;
   $('bazarTable').innerHTML = html;
 }
-function deleteBazar(date, idx) {
+async function deleteBazar(date, idx) {
   if (currentRole !== 'admin') { alert('শুধু ম্যানেজার বাজার মুছতে পারবেন!'); return; }
   if (!confirm('মুছবেন?')) return;
   data.bazar[date].splice(idx, 1);
   if (!data.bazar[date].length) delete data.bazar[date];
-  saveData(data);
+  if (!(await saveData(data))) return;
   renderBazarTable();
 }
 
 // ========== DEPOSIT ==========
-function addDeposit() {
+async function addDeposit() {
   if (currentRole !== 'admin') { alert('শুধু ম্যানেজার জমা যোগ করতে পারবেন!'); return; }
   const date = $('depositDate').value;
   const personIdx = $('depositPerson').value;
   const amount = parseFloat($('depositAmount').value);
   if (!date || isNaN(amount) || amount <= 0) return alert('সঠিক তথ্য দিন!');
+  const ap=activePeriod(); if(ap&&(date<ap.startDate||date>ap.endDate)) return alert('তারিখটি চালু হিসাবের সময়সীমার বাইরে।');
   if (!data.deposits[date]) data.deposits[date] = [];
   data.deposits[date].push({ personIdx: parseInt(personIdx), amount });
-  saveData(data);
+  if (!(await saveData(data))) return;
   populateMonths();
   renderDepositTable();
   $('depositAmount').value = '';
@@ -921,12 +984,12 @@ function renderDepositTable() {
   html += `<tr style="font-weight:700;background:#ebf8ff"><td colspan="3">মোট জমা</td><td>${total}</td><td class="no-print"></td></tr></table>`;
   $('depositTable').innerHTML = html;
 }
-function deleteDeposit(date, idx) {
+async function deleteDeposit(date, idx) {
   if (currentRole !== 'admin') { alert('শুধু ম্যানেজার জমা মুছতে পারবেন!'); return; }
   if (!confirm('মুছবেন?')) return;
   data.deposits[date].splice(idx, 1);
   if (!data.deposits[date].length) delete data.deposits[date];
-  saveData(data);
+  if (!(await saveData(data))) return;
   renderDepositTable();
 }
 
@@ -1062,10 +1125,12 @@ function renderSummary() {
 // ========== REPORT ==========
 function renderReport() {
   const month = $('reportMonth').value;
-  const r = calcRange(month + '-01', month + '-31');
+  const ap=activePeriod();
+  const r = ap ? calcRange(ap.startDate,ap.endDate) : calcRange(month + '-01', month + '-31');
+  const periodText=ap ? (ap.startDate+' থেকে '+ap.endDate) : getMonthName(month);
 
   $('reportSummary').innerHTML = `
-    <div class="summary-box">
+    <div class="summary-box"><div class="summary-item"><h3>হিসাবের সময়</h3><p>${periodText}</p></div>
       <div class="summary-item"><h3>মোট বাজার</h3><p>${r.totalBazar.toFixed(2)} টাকা</p></div>
       <div class="summary-item"><h3>মোট মিল</h3><p>${r.totalMeals.toFixed(0)}</p></div>
       <div class="summary-item"><h3>মিল রেট</h3><p>${r.mealRate.toFixed(2)} টাকা</p></div>
@@ -1095,7 +1160,8 @@ function getDepartments() {
 
 function renderHisab() {
   const month = $('hisabMonth').value;
-  const r = calcRange(month + '-01', month + '-31');
+  const ap=activePeriod();
+  const r = ap ? calcRange(ap.startDate,ap.endDate) : calcRange(month + '-01', month + '-31');
   const depts = getDepartments();
   if (!depts.length) {
     $('hisabSummary').innerHTML = '<p>কোনো বিভাগ পাওয়া যায়নি। সদস্য যোগ করার সময় বিভাগ/ডিপার্টমেন্ট দিন।</p>';
@@ -1164,7 +1230,7 @@ function renderHisab() {
 }
 
 // ========== MONTH END REPORT ==========
-function generateMonthEnd() {
+async function generateMonthEnd() {
   if (currentRole !== 'admin') { alert('শুধু ম্যানেজার মাস শেষের রিপোর্ট তৈরি করতে পারবেন!'); return; }
   const monthName = $('meMonthName').value.trim() || 'নভেম্বর';
   const manager = $('meManager').value.trim() || '-';
@@ -1173,7 +1239,7 @@ function generateMonthEnd() {
   if (!startDate || !endDate) return alert('শুরুর এবং শেষ তারিখ দুটোই দিন!');
   const r = calcRange(startDate, endDate);
   data.settings.lastMonthEnd = { monthName, manager, startDate, endDate };
-  saveData(data);
+  if (!(await saveData(data))) return;
 
   let bazarRows = ''; let bazarSl = 1;
   r.bazarDetails.forEach(b => {
@@ -1263,7 +1329,7 @@ function importData(input) {
     try {
       const imported = JSON.parse(e.target.result);
       if (!imported.members || !imported.meals) throw new Error('Invalid');
-      data = imported; saveData(data); location.reload();
+      data = imported; saveData(data).then(ok => { if(ok) location.reload(); });
     } catch(err) { alert('ফাইলটি সঠিক নয়!'); }
   };
   reader.readAsText(file);
