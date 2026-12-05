@@ -298,6 +298,7 @@
       <div class="month-selector">
         <select id="reportMonth" onchange="renderReport()"></select>
         <button class="action small no-print" onclick="window.print()">🖨️ প্রিন্ট</button>
+        <button class="action small no-print" onclick="downloadMonthlyReportExcel()">📥 Excel ডাউনলোড</button>
       </div>
       <div id="reportSummary"></div>
       <div id="reportDetails"></div>
@@ -786,9 +787,26 @@ function buildPeriodRows(startDate,endDate){
  return rows;
 }
 function saveRowsAsXlsx(rows,fileName){
- if(typeof XLSX==='undefined') return alert('Excel লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ দিয়ে আবার চেষ্টা করুন।');
- const ws=XLSX.utils.aoa_to_sheet(rows); ws['!cols']=[{wch:24},{wch:18},{wch:16},{wch:12},{wch:12},{wch:18},{wch:16},{wch:16}];
- const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'মেস হিসাব'); XLSX.writeFile(wb,fileName);
+ if(typeof XLSX==='undefined') return alert('Excel লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ চালু করে আবার চেষ্টা করুন।');
+ try {
+   const ws=XLSX.utils.aoa_to_sheet(rows);
+   ws['!cols']=[{wch:24},{wch:18},{wch:16},{wch:12},{wch:12},{wch:18},{wch:16},{wch:16}];
+   const wb=XLSX.utils.book_new();
+   XLSX.utils.book_append_sheet(wb,ws,'মেস হিসাব');
+   // Generate a real .xlsx Blob so Android Chrome can download it reliably.
+   const bytes=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+   const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+   const url=URL.createObjectURL(blob);
+   const a=document.createElement('a');
+   a.href=url; a.download=(String(fileName||'APL_Mess_Report.xlsx').endsWith('.xlsx')?String(fileName):String(fileName)+'.xlsx');
+   a.style.display='none'; document.body.appendChild(a);
+   try { a.click(); } catch(clickError) { window.open(url,'_blank'); }
+   setTimeout(()=>{ try{a.remove();}catch(e){} try{URL.revokeObjectURL(url);}catch(e){} },60000);
+   alert('Excel ফাইল তৈরি করা হয়েছে। ফোনের Downloads ফোল্ডারে দেখুন। যদি ডাউনলোড শুরু না হয়, Chrome-এ অ্যাপের লিংক খুলে আবার চেষ্টা করুন।');
+ } catch(err) {
+   console.error('Excel download failed:',err);
+   alert('Excel ফাইল তৈরি/ডাউনলোড করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।');
+ }
 }
 function downloadPeriodExcel(){const p=activePeriod();if(!p)return alert('আগে হিসাবের সময়সীমা নির্ধারণ করুন।');saveRowsAsXlsx(buildPeriodRows(p.startDate,p.endDate),'APL_Mess_'+p.startDate+'_to_'+p.endDate+'.xlsx');}
 function downloadArchivedExcel(i){const a=(data.settings.archives||[])[i];if(!a)return;const rows=[['সদস্যের নাম','বিভাগ','জমা টাকা','মোট মিল','মিল রেট','মোট মিল খরচ','সদস্য পাবে','মেস পাবে'],...(a.members||[]).map(m=>[m.name,m.dept,m.deposit,m.meals,m.mealRate,m.cost,m.memberReceives,m.messReceives]),[],['মোট মিল',a.totalMeals],['মোট বাজার',a.totalBazar],['মিল রেট',a.mealRate],['সময়',a.startDate+' থেকে '+a.endDate]];saveRowsAsXlsx(rows,'APL_Archive_'+a.startDate+'_to_'+a.endDate+'.xlsx');}
@@ -1157,9 +1175,11 @@ function renderSummary() {
 // ========== REPORT ==========
 function renderReport() {
   const month = $('reportMonth').value;
-  const ap=activePeriod();
-  const r = ap ? calcRange(ap.startDate,ap.endDate) : calcRange(month + '-01', month + '-31');
-  const periodText=ap ? (ap.startDate+' থেকে '+ap.endDate) : getMonthName(month);
+  const [yy,mm]=month.split('-').map(Number);
+  const monthStart=month+'-01';
+  const monthEnd=yy+'-'+String(mm).padStart(2,'0')+'-'+String(new Date(yy,mm,0).getDate()).padStart(2,'0');
+  const r=calcRange(monthStart,monthEnd);
+  const periodText=getMonthName(month);
 
   $('reportSummary').innerHTML = `
     <div class="summary-box"><div class="summary-item"><h3>হিসাবের সময়</h3><p>${periodText}</p></div>
@@ -1181,6 +1201,20 @@ function renderReport() {
   });
   html += '</table>';
   $('reportDetails').innerHTML = html;
+}
+
+function downloadMonthlyReportExcel(){
+  const month=$('reportMonth').value;
+  if(!month) return alert('আগে মাস নির্বাচন করুন।');
+  const [yy,mm]=month.split('-').map(Number);
+  const startDate=month+'-01';
+  const endDate=yy+'-'+String(mm).padStart(2,'0')+'-'+String(new Date(yy,mm,0).getDate()).padStart(2,'0');
+  const r=calcRange(startDate,endDate);
+  const rows=[['মাসিক মেস হিসাব'],['মাস',getMonthName(month)],['শুরুর তারিখ',startDate],['শেষ তারিখ',endDate],[],['সদস্য','বিভাগ','জমা টাকা','মোট মিল','মিল রেট','মোট মিল খরচ','মেস পাবে','টাকা দিবে']];
+  data.members.forEach((m,i)=>{const bal=r.personBalance[i];rows.push([m.name,m.dept||'-',r.personDeposits[i],r.personMeals[i],r.mealRate,r.personCost[i],bal>0?bal:0,bal<0?Math.abs(bal):0]);});
+  rows.push(['সর্বমোট','',r.personDeposits.reduce((a,b)=>a+b,0),r.totalMeals,r.mealRate,r.personCost.reduce((a,b)=>a+b,0),r.personBalance.reduce((a,b)=>a+Math.max(0,b),0),r.personBalance.reduce((a,b)=>a+Math.max(0,-b),0)]);
+  rows.push([],['মোট বাজার খরচ',r.totalBazar]);
+  saveRowsAsXlsx(rows,'APL_Monthly_Report_'+month+'.xlsx');
 }
 
 // ========== HISAB (Department Report) ==========
