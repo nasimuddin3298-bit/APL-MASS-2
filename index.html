@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>Akij Stuff mass 2 v5.9.6 Android Excel Download</title>
+<title>Akij Stuff mass 2 v5.9.7 Android Excel Compatible</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; background: #f0f4f8; color: #1a202c; }
@@ -156,7 +156,7 @@
     <div style="text-align:center;margin-top:12px;">
       <button onclick="resetLogin()" style="background:none;border:none;color:#e53e3e;text-decoration:underline;cursor:pointer;font-size:0.85rem;">🔄 ডিফল্টে রিসেট করুন</button>
     </div>
-    <p class="version-text">v5.9.6 Android Excel Download</p>
+    <p class="version-text">v5.9.7 Android Excel Compatible</p>
     <p class="developer-text">👨‍💻 Developer: Nasim Uddin</p>
   </div>
 </div>
@@ -787,39 +787,50 @@ function buildPeriodRows(startDate,endDate){
  return rows;
 }
 async function saveRowsAsXlsx(rows,fileName){
- if(typeof XLSX==='undefined') return alert('Excel লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ চালু করে আবার চেষ্টা করুন।');
- let a=null, objectUrl=null;
- try {
-   const ws=XLSX.utils.aoa_to_sheet(rows);
-   ws['!cols']=[{wch:24},{wch:18},{wch:16},{wch:12},{wch:12},{wch:18},{wch:16},{wch:16}];
-   const wb=XLSX.utils.book_new();
-   XLSX.utils.book_append_sheet(wb,ws,'মেস হিসাব');
-   // Generate a valid XLSX archive as bytes, then use only the standard
-   // same-WebView Blob URL download. Do not invoke navigator.share or intents.
-   const bytes=XLSX.write(wb,{bookType:'xlsx',type:'array',compression:true});
-   const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-   const blob=new Blob([bytes],{type:mime});
-   const name=String(fileName||'APL_Mess_Report.xlsx').toLowerCase().endsWith('.xlsx')
-     ? String(fileName) : String(fileName||'APL_Mess_Report')+'.xlsx';
-   objectUrl=URL.createObjectURL(blob);
-   a=document.createElement('a');
-   a.href=objectUrl;
-   a.download=name;
-   a.setAttribute('type',mime);
-   a.style.display='none';
-   document.body.appendChild(a);
-   a.click();
-   // Cleanup after the WebView has had time to consume the Blob URL.
-   setTimeout(()=>{
-     try{if(a&&a.parentNode)a.parentNode.removeChild(a);}catch(e){}
-     try{if(objectUrl)URL.revokeObjectURL(objectUrl);}catch(e){}
-   },60000);
- } catch(err) {
-   console.error('Excel download failed:',err);
-   try{if(a&&a.parentNode)a.parentNode.removeChild(a);}catch(e){}
-   try{if(objectUrl)URL.revokeObjectURL(objectUrl);}catch(e){}
-   alert('Excel ফাইল তৈরি বা সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।');
- }
+  // Text-based Excel SpreadsheetML avoids binary ZIP corruption in some Android WebViews.
+  try {
+    const esc = value => String(value == null ? '' : value)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+    const cellXml = value => {
+      if (value === null || value === undefined || value === '') return '<Cell><Data ss:Type="String"></Data></Cell>';
+      if (typeof value === 'number' && Number.isFinite(value))
+        return '<Cell><Data ss:Type="Number">' + value + '</Data></Cell>';
+      if (typeof value === 'boolean')
+        return '<Cell><Data ss:Type="Boolean">' + (value ? '1' : '0') + '</Data></Cell>';
+      return '<Cell><Data ss:Type="String">' + esc(value) + '</Data></Cell>';
+    };
+    const rowXml = (rows || []).map(row =>
+      '<Row>' + (Array.isArray(row) ? row : [row]).map(cellXml).join('') + '</Row>'
+    ).join('');
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<?mso-application progid="Excel.Sheet"?>' +
+      '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" ' +
+      'xmlns:o="urn:schemas-microsoft-com:office:office" ' +
+      'xmlns:x="urn:schemas-microsoft-com:office:excel" ' +
+      'xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" ' +
+      'xmlns:html="http://www.w3.org/TR/REC-html40">' +
+      '<Worksheet ss:Name="APL Mess"><Table>' + rowXml +
+      '</Table></Worksheet></Workbook>';
+    const baseName = String(fileName || 'APL_Mess_Report.xls').replace(/\.xlsx?$/i,'');
+    const name = baseName + '.xls';
+    const blob = new Blob(['\ufeff', xml], {type:'application/vnd.ms-excel;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.setAttribute('type','application/vnd.ms-excel');
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      try { if (a.parentNode) a.parentNode.removeChild(a); } catch(e) {}
+      try { URL.revokeObjectURL(url); } catch(e) {}
+    }, 60000);
+  } catch(err) {
+    console.error('Excel export failed:', err);
+    alert('Excel ফাইল তৈরি বা সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।');
+  }
 }
 function downloadPeriodExcel(){const p=activePeriod();if(!p)return alert('আগে হিসাবের সময়সীমা নির্ধারণ করুন।');saveRowsAsXlsx(buildPeriodRows(p.startDate,p.endDate),'APL_Mess_'+p.startDate+'_to_'+p.endDate+'.xlsx');}
 function downloadArchivedExcel(i){const a=(data.settings.archives||[])[i];if(!a)return;const rows=[['সদস্যের নাম','বিভাগ','জমা টাকা','মোট মিল','মিল রেট','মোট মিল খরচ','সদস্য পাবে','মেস পাবে'],...(a.members||[]).map(m=>[m.name,m.dept,m.deposit,m.meals,m.mealRate,m.cost,m.memberReceives,m.messReceives]),[],['মোট মিল',a.totalMeals],['মোট বাজার',a.totalBazar],['মিল রেট',a.mealRate],['সময়',a.startDate+' থেকে '+a.endDate]];saveRowsAsXlsx(rows,'APL_Archive_'+a.startDate+'_to_'+a.endDate+'.xlsx');}
