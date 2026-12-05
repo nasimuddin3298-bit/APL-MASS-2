@@ -108,6 +108,8 @@
   .logout-bar button:hover { background: #c53030; }
   .cache-bust-notice { background: #fed7d7; color: #c53030; padding: 15px; border-radius: 8px; text-align: center; margin-bottom: 15px; font-weight: 600; border: 1px solid #fc8181; }
   @media print { .tabs, button, .no-print, #loginScreen, .logout-bar { display: none !important; } .container{max-width:100%;padding:0} table{page-break-inside:auto} tr{page-break-inside:avoid;page-break-after:auto} .section { display: block !important; } body { background: white; } .card { box-shadow: none; border: 1px solid #e2e8f0; } }
+  /* পুরোনো মেনু পেজগুলো ব্যবহারকারীর মূল মেনু থেকে সরানো হয়েছে */
+  #monthend, #history { display:none !important; }
 </style>
 </head>
 <body>
@@ -115,7 +117,7 @@
 <!-- CACHE BUST: Force reload if old version detected -->
 <script>
 (function() {
-  var APP_VERSION = '5.9';
+  var APP_VERSION = '5.9.1';
   var stored = localStorage.getItem('akij_mass2_version');
   if (stored && stored !== APP_VERSION) {
     localStorage.setItem('akij_mass2_version', APP_VERSION);
@@ -181,10 +183,28 @@
     <button class="tab menu-tile" onclick="showTab('deposit')"><span class="menu-icon">💰</span><span class="menu-label">জমা</span></button>
     <button class="tab menu-tile" onclick="showTab('report')"><span class="menu-icon">📊</span><span class="menu-label">মাসিক হিসাব</span></button>
     <button class="tab menu-tile" onclick="showTab('hisab')"><span class="menu-icon">🏢</span><span class="menu-label">বিভাগ হিসাব</span></button>
-    <button class="tab menu-tile" onclick="showTab('monthend')"><span class="menu-icon">📅</span><span class="menu-label">মাস শেষ</span></button>
-    <button class="tab menu-tile" onclick="showTab('history')"><span class="menu-icon">📚</span><span class="menu-label">সব মাস</span></button>
     <button class="tab menu-tile" onclick="showTab('summary')"><span class="menu-icon">📈</span><span class="menu-label">সারসংক্ষেপ</span></button>
-    <button class="tab menu-tile" onclick="showTab('settings')"><span class="menu-icon">⚙️</span><span class="menu-label">সেটিংস</span></button>
+    <button class="tab menu-tile admin-only" onclick="showTab('period')"><span class="menu-icon">🗓️</span><span class="menu-label">হিসাবের সময়সীমা</span></button>
+    <button class="tab menu-tile admin-only" onclick="showTab('settings')"><span class="menu-icon">⚙️</span><span class="menu-label">সেটিংস</span></button>
+  </div>
+
+
+  <div id="period" class="section admin-only">
+    <div class="card">
+      <h2>🗓️ হিসাবের সময়সীমা</h2>
+      <p class="info-box">হিসাবের শুরুর ও শেষের তারিখ এখানে নির্ধারণ করুন। পুরোনো হিসাব মুছে যাবে না। নতুন সময়সীমার রিপোর্টে শুধু নির্বাচিত তারিখের তথ্য গণনা হবে।</p>
+      <div class="settings-box" id="periodManagerBox">
+        <h3>📅 হিসাবের সময়সীমা পরিচালনা</h3>
+        <p class="info-box">এখানে হিসাবের শুরুর ও শেষের তারিখ দিন। পুরোনো হিসাব মুছে যাবে না। নতুন সময়সীমার রিপোর্টে শুধু নির্বাচিত তারিখের তথ্য গণনা হবে।</p>
+        <div class="two-col"><div><label>হিসাব শুরুর তারিখ</label><input type="date" id="periodStart"></div><div><label>হিসাব শেষের তারিখ</label><input type="date" id="periodEnd"></div></div>
+        <button class="action" id="activatePeriodBtn" onclick="activatePeriod()">💾 সময়সীমা সেভ করুন</button><p id="periodSaveMsg" role="status" aria-live="polite" style="font-weight:600;margin-top:8px"></p><button class="action secondary" onclick="downloadPeriodExcel()">📥 বর্তমান হিসাব Excel ডাউনলোড</button>
+        <p id="activePeriodLabel" style="font-weight:700;margin-top:10px"></p>
+        <hr><h3>📚 পুরোনো হিসাব সংরক্ষণ</h3>
+        <button class="action secondary" onclick="archiveActivePeriod()">পুরোনো সময়সীমা বন্ধ ও আর্কাইভ করুন</button>
+        <div id="periodArchiveList"></div>
+        <p class="info-box">মনে রাখবেন: অ্যাপ বন্ধ থাকলে নির্দিষ্ট তারিখে নিজে থেকে কাজ করতে পারে না। সময়সীমা শেষ হওয়ার পর অ্যাপ খুলে ম্যানেজার আর্কাইভ করবেন।</p>
+      </div>
+    </div>
   </div>
 
   <div id="members" class="section active">
@@ -197,7 +217,8 @@
       <label>মোবাইল নম্বর</label>
       <input type="text" id="memberPhone" placeholder="01XXXXXXXXX">
       <div class="info-box">সদস্যের লগইন আইডি ও পাসওয়ার্ড আপনি পরে "সদস্য লগইন তথ্য" থেকে নিজে সেট করতে পারবেন।</div>
-      <button class="action" onclick="addMember()">সদস্য যোগ করুন</button>
+      <button class="action" id="addMemberBtn" onclick="addMember()">সদস্য যোগ করুন</button>
+      <p id="memberAddMsg" role="status" aria-live="polite" style="text-align:center;margin-top:10px;font-weight:600;"></p>
     </div>
     <div class="card">
       <h2>সদস্য তালিকা</h2>
@@ -344,17 +365,6 @@
   <div id="settings" class="section">
     <div class="card admin-only">
       <h2>⚙️ ম্যানেজার সেটিংস</h2>
-      <div class="settings-box" id="periodManagerBox">
-        <h3>📅 হিসাবের সময়সীমা পরিচালনা</h3>
-        <p class="info-box">এখানে হিসাবের শুরুর ও শেষের তারিখ দিন। পুরোনো হিসাব মুছে যাবে না। নতুন সময়সীমার রিপোর্টে শুধু নির্বাচিত তারিখের তথ্য গণনা হবে।</p>
-        <div class="two-col"><div><label>হিসাব শুরুর তারিখ</label><input type="date" id="periodStart"></div><div><label>হিসাব শেষের তারিখ</label><input type="date" id="periodEnd"></div></div>
-        <button class="action" onclick="activatePeriod()">💾 সময়সীমা চালু / পরিবর্তন</button><button class="action secondary" onclick="downloadPeriodExcel()">📥 বর্তমান হিসাব Excel ডাউনলোড</button>
-        <p id="activePeriodLabel" style="font-weight:700;margin-top:10px"></p>
-        <hr><h3>📚 পুরোনো হিসাব সংরক্ষণ</h3>
-        <button class="action secondary" onclick="archiveActivePeriod()">পুরোনো সময়সীমা বন্ধ ও আর্কাইভ করুন</button>
-        <div id="periodArchiveList"></div>
-        <p class="info-box">মনে রাখবেন: অ্যাপ বন্ধ থাকলে নির্দিষ্ট তারিখে নিজে থেকে কাজ করতে পারে না। সময়সীমা শেষ হওয়ার পর অ্যাপ খুলে ম্যানেজার আর্কাইভ করবেন।</p>
-      </div>
       <div class="settings-box">
         <h3>👤 ম্যানেজার লগইন পরিবর্তন</h3>
         <div class="current-cred">
@@ -515,7 +525,7 @@ async function syncFromFirebase() {
 
 // ========== CACHE BUST ==========
 (function() {
-  var APP_VERSION = '5.9';
+  var APP_VERSION = '5.9.1';
   var stored = localStorage.getItem('akij_mass2_version');
   if (stored && stored !== APP_VERSION) {
     localStorage.setItem('akij_mass2_version', APP_VERSION);
@@ -618,8 +628,8 @@ function applyRoleUI() {
   else if(currentRole==='member') {
     adminEls.forEach(e=>e.classList.add('hidden'));
     memberEls.forEach(e=>e.classList.remove('hidden'));
-    // Members can view all data/report tabs, but cannot access manager settings.
-    tabs.forEach((t, i)=>{ t.style.display = i === 9 ? 'none' : ''; });
+    // Members can view data/report tabs; manager-only tabs remain hidden.
+    tabs.forEach(t=>{ t.style.display = t.classList.contains('admin-only') ? 'none' : ''; });
     if($('logoutBar')) $('logoutBar').style.display='block';
     $('memberWelcome').classList.remove('hidden');
     $('welcomeMemberName').textContent='সকল সদস্য';
@@ -745,11 +755,17 @@ function refreshPeriodSettings() {
 async function activatePeriod(){
   if(currentRole!=='admin') return alert('শুধু ম্যানেজার সময়সীমা পরিবর্তন করতে পারবেন।');
   const startDate=$('periodStart').value, endDate=$('periodEnd').value;
-  if(!startDate||!endDate||startDate>endDate) return alert('সঠিক শুরুর ও শেষের তারিখ দিন।');
+  const btn=$('activatePeriodBtn'), msg=$('periodSaveMsg');
+  if(!startDate||!endDate||startDate>endDate){ if(msg){msg.textContent='সঠিক শুরুর ও শেষের তারিখ দিন।';msg.style.color='#e53e3e';} return; }
   const old=activePeriod();
   if(old && (old.startDate!==startDate||old.endDate!==endDate) && !confirm('সময় সীমা পরিবর্তন করবেন? আগের কোনো ডাটা মুছে যাবে না।')) return;
+  const oldText=btn?btn.textContent:''; if(btn){btn.disabled=true;btn.textContent='⏳ সেভ হচ্ছে...';}
+  if(msg){msg.textContent='সময় সীমা সেভ হচ্ছে...';msg.style.color='#b7791f';}
   data.settings.activePeriod={startDate,endDate,activatedAt:new Date().toISOString()};
-  if(await saveData(data)){refreshPeriodSettings();alert('নতুন হিসাবের সময়সীমা চালু হয়েছে। আগের হিসাব অক্ষত আছে।');}
+  try {
+    if(await saveData(data)){refreshPeriodSettings();if(msg){msg.textContent='✓ হিসাবের সময়সীমা সফলভাবে সেভ হয়েছে।';msg.style.color='#25803d';}if(btn)btn.textContent='✓ সেভ হয়েছে';}
+    else if(msg){msg.textContent='✕ সেভ হয়নি। আবার চেষ্টা করুন।';msg.style.color='#e53e3e';}
+  } finally { if(btn){btn.disabled=false;if(btn.textContent!=='✓ সেভ হয়েছে')btn.textContent=oldText;} }
 }
 async function archiveActivePeriod(){
   if(currentRole!=='admin') return alert('শুধু ম্যানেজার আর্কাইভ করতে পারবেন।');
@@ -831,13 +847,29 @@ async function addMember() {
   const name = $('memberName').value.trim();
   const dept = $('memberDept').value.trim();
   const phone = $('memberPhone').value.trim();
-  if (!name) return alert('নাম লিখুন!');
-  if (!dept) return alert('বিভাগ/ডিপার্টমেন্ট লিখুন!');
+  const msg = $('memberAddMsg');
+  const btn = $('addMemberBtn');
+  if (!name) { if(msg){msg.textContent='সদস্যের নাম লিখুন।';msg.style.color='#e53e3e';} return alert('নাম লিখুন!'); }
+  if (!dept) { if(msg){msg.textContent='বিভাগ/ডিপার্টমেন্ট লিখুন।';msg.style.color='#e53e3e';} return alert('বিভাগ/ডিপার্টমেন্ট লিখুন!'); }
+  if (btn) { btn.disabled = true; btn.dataset.originalText = btn.textContent; btn.textContent = '⏳ সেভ হচ্ছে...'; }
+  if (msg) { msg.textContent='⏳ সদস্য সেভ হচ্ছে...'; msg.style.color='#b7791f'; }
   data.members.push({ name, dept, phone });
-  if (!(await saveData(data))) return;
-  $('memberName').value = ''; $('memberDept').value = ''; $('memberPhone').value = '';
-  renderMembers();
-  populateSettingsMemberSelect();
+  try {
+    if (!(await saveData(data))) {
+      if (msg) { msg.textContent='✕ সদস্য যোগ করা যায়নি। তথ্যগুলো রাখা হয়েছে—আবার চেষ্টা করুন।'; msg.style.color='#e53e3e'; }
+      return;
+    }
+    $('memberName').value = ''; $('memberDept').value = ''; $('memberPhone').value = '';
+    renderMembers();
+    populateSettingsMemberSelect();
+    if (msg) { msg.textContent='✓ সদস্য সফলভাবে সেভ হয়েছে।'; msg.style.color='#25803d'; }
+    if (btn) btn.textContent = '✓ সেভ হয়েছে';
+  } catch (e) {
+    console.error('Member add failed:',e);
+    if (msg) { msg.textContent='✕ সদস্য যোগ করা যায়নি: '+(e.message||'আবার চেষ্টা করুন।'); msg.style.color='#e53e3e'; }
+  } finally {
+    if (btn) { btn.disabled = false; if (btn.textContent !== '✓ সেভ হয়েছে') btn.textContent = btn.dataset.originalText || 'সদস্য যোগ করুন'; }
+  }
 }
 async function deleteMember(idx) {
   if (currentRole !== 'admin') { alert('শুধু ম্যানেজার সদস্য মুছতে পারবেন!'); return; }
@@ -1354,6 +1386,7 @@ function showTab(name) {
   if (name === 'bazar') renderBazarTable();
   if (name === 'deposit') renderDepositTable();
   if (name === 'settings') { updateSettingsDisplay(); populateSettingsMemberSelect(); }
+  if (name === 'period') refreshPeriodSettings();
   if (name === 'summary') renderSummary();
 }
 
