@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>Akij Stuff mass 2 v5.9.7 Android Excel Compatible</title>
+<title>Akij Stuff mass 2 v5.9.4 Android Excel Download</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; background: #f0f4f8; color: #1a202c; }
@@ -156,7 +156,7 @@
     <div style="text-align:center;margin-top:12px;">
       <button onclick="resetLogin()" style="background:none;border:none;color:#e53e3e;text-decoration:underline;cursor:pointer;font-size:0.85rem;">🔄 ডিফল্টে রিসেট করুন</button>
     </div>
-    <p class="version-text">v5.9.7 Android Excel Compatible</p>
+    <p class="version-text">v5.9.4 Android Excel Download</p>
     <p class="developer-text">👨‍💻 Developer: Nasim Uddin</p>
   </div>
 </div>
@@ -787,53 +787,61 @@ function buildPeriodRows(startDate,endDate){
  return rows;
 }
 async function saveRowsAsXlsx(rows,fileName){
-  // Text-based Excel SpreadsheetML avoids binary ZIP corruption in some Android WebViews.
-  try {
-    const esc = value => String(value == null ? '' : value)
-      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
-      .replace(/"/g,'&quot;').replace(/'/g,'&apos;');
-    const cellXml = value => {
-      if (value === null || value === undefined || value === '') return '<Cell><Data ss:Type="String"></Data></Cell>';
-      if (typeof value === 'number' && Number.isFinite(value))
-        return '<Cell><Data ss:Type="Number">' + value + '</Data></Cell>';
-      if (typeof value === 'boolean')
-        return '<Cell><Data ss:Type="Boolean">' + (value ? '1' : '0') + '</Data></Cell>';
-      return '<Cell><Data ss:Type="String">' + esc(value) + '</Data></Cell>';
-    };
-    const rowXml = (rows || []).map(row =>
-      '<Row>' + (Array.isArray(row) ? row : [row]).map(cellXml).join('') + '</Row>'
-    ).join('');
-    const xml = '<?xml version="1.0" encoding="UTF-8"?>' +
-      '<?mso-application progid="Excel.Sheet"?>' +
-      '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" ' +
-      'xmlns:o="urn:schemas-microsoft-com:office:office" ' +
-      'xmlns:x="urn:schemas-microsoft-com:office:excel" ' +
-      'xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" ' +
-      'xmlns:html="http://www.w3.org/TR/REC-html40">' +
-      '<Worksheet ss:Name="APL Mess"><Table>' + rowXml +
-      '</Table></Worksheet></Workbook>';
-    const baseName = String(fileName || 'APL_Mess_Report.xls').replace(/\.xlsx?$/i,'');
-    const name = baseName + '.xls';
-    const blob = new Blob(['\ufeff', xml], {type:'application/vnd.ms-excel;charset=utf-8'});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.setAttribute('type','application/vnd.ms-excel');
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      try { if (a.parentNode) a.parentNode.removeChild(a); } catch(e) {}
-      try { URL.revokeObjectURL(url); } catch(e) {}
-    }, 60000);
-  } catch(err) {
-    console.error('Excel export failed:', err);
-    alert('Excel ফাইল তৈরি বা সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।');
-  }
+ let url=null, a=null;
+ try {
+   const esc = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+   const safeRows = Array.isArray(rows) ? rows : [];
+   const headerIndex = safeRows.findIndex(row => Array.isArray(row) && row.some(v => ['সদস্যের নাম','সদস্য','বিভাগ'].includes(String(v||'').trim())));
+   const maxCols = Math.max(1,...safeRows.map(r=>Array.isArray(r)?r.length:0));
+   const widths = Array.from({length:maxCols},(_,i)=>[26,18,16,13,13,18,18,18][i]||16);
+   const styles = `
+   <Styles>
+    <Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Center"/><Font ss:FontName="Nirmala UI" ss:Size="10"/><Interior/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D9E2F3"/></Borders></Style>
+    <Style ss:ID="Title"><Font ss:FontName="Nirmala UI" ss:Size="16" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#17365D" ss:Pattern="Solid"/><Alignment ss:Horizontal="Center" ss:Vertical="Center"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#17365D"/></Borders></Style>
+    <Style ss:ID="Meta"><Font ss:FontName="Nirmala UI" ss:Size="10" ss:Bold="1" ss:Color="#404040"/><Interior ss:Color="#EAF1F8" ss:Pattern="Solid"/><Alignment ss:Vertical="Center"/></Style>
+    <Style ss:ID="Header"><Font ss:FontName="Nirmala UI" ss:Size="10" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#305496" ss:Pattern="Solid"/><Alignment ss:Horizontal="Center" ss:Vertical="Center" ss:WrapText="1"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#1F3864"/></Borders></Style>
+    <Style ss:ID="Total"><Font ss:FontName="Nirmala UI" ss:Size="10" ss:Bold="1" ss:Color="#17365D"/><Interior ss:Color="#D9EAD3" ss:Pattern="Solid"/><Borders><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#70AD47"/></Borders></Style>
+    <Style ss:ID="Summary"><Font ss:FontName="Nirmala UI" ss:Size="10" ss:Bold="1"/><Interior ss:Color="#FFF2CC" ss:Pattern="Solid"/></Style>
+    <Style ss:ID="Number"><NumberFormat ss:Format="#,##0.00;[Red]-#,##0.00"/><Alignment ss:Horizontal="Right" ss:Vertical="Center"/></Style>
+   </Styles>`;
+   const rowXml = safeRows.map((row,ri)=>{
+     row=Array.isArray(row)?row:[row];
+     const nonempty=row.filter(v=>v!==''&&v!=null).length;
+     const first=String(row[0]||'').trim();
+     let style='';
+     if(ri===0 && row.length===1) style=' ss:StyleID="Title"';
+     else if(ri===headerIndex) style=' ss:StyleID="Header"';
+     else if(first==='সর্বমোট'||first==='মোট') style=' ss:StyleID="Total"';
+     else if(row.length<=2 && nonempty>0) style=' ss:StyleID="Summary"';
+     const cells=row.map((v,ci)=>{
+       if(v===null||v===undefined||v==='') return '<Cell/>';
+       const numeric=typeof v==='number' && Number.isFinite(v);
+       const type=numeric?'Number':'String';
+       const cellStyle=numeric && !style ? ' ss:StyleID="Number"' : '';
+       return `<Cell${style||cellStyle}><Data ss:Type="${type}">${esc(v)}</Data></Cell>`;
+     }).join('');
+     return `<Row${ri===0&&row.length===1?' ss:Height="30"':ri===headerIndex?' ss:Height="34"':''}>${cells}</Row>`;
+   }).join('');
+   const colXml=widths.map(w=>`<Column ss:Width="${w*6}"/>`).join('');
+   const xml=`<?xml version="1.0" encoding="UTF-8"?>
+   <?mso-application progid="Excel.Sheet"?>
+   <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:html="http://www.w3.org/TR/REC-html40">
+   ${styles}<Worksheet ss:Name="APL হিসাব"><Table ss:ExpandedColumnCount="${maxCols}" ss:ExpandedRowCount="${safeRows.length}" x:FullColumns="1" x:FullRows="1">${colXml}${rowXml}</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><PageSetup><Layout x:Orientation="Landscape"/></PageSetup><Print><FitWidth>1</FitWidth><FitHeight>0</FitHeight></Print><FreezePanes/><FrozenNoSplit/><SplitHorizontal>${headerIndex>=0?headerIndex+1:1}</SplitHorizontal><TopRowBottomPane>${headerIndex>=0?headerIndex+1:1}</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions></Worksheet></Workbook>`;
+   const blob=new Blob(['\uFEFF',xml],{type:'application/vnd.ms-excel;charset=utf-8'});
+   const base=String(fileName||'APL_Mess_Report').replace(/\.(xlsx|xls)$/i,'');
+   const name=base+'.xls';
+   url=URL.createObjectURL(blob);
+   a=document.createElement('a'); a.href=url; a.download=name; a.setAttribute('download',name);
+   a.style.position='fixed'; a.style.left='-9999px'; document.body.appendChild(a); a.click();
+   setTimeout(()=>{try{a&&a.remove();}catch(e){} try{url&&URL.revokeObjectURL(url);}catch(e){}},120000);
+   alert('Excel রিপোর্ট তৈরি হয়েছে। Downloads ফোল্ডারে .xls ফাইলটি দেখুন।');
+ } catch(err) {
+   console.error('Excel download failed:',err);
+   alert('Excel ফাইল তৈরি বা ডাউনলোড করা যায়নি। আবার চেষ্টা করুন।');
+ }
 }
-function downloadPeriodExcel(){const p=activePeriod();if(!p)return alert('আগে হিসাবের সময়সীমা নির্ধারণ করুন।');saveRowsAsXlsx(buildPeriodRows(p.startDate,p.endDate),'APL_Mess_'+p.startDate+'_to_'+p.endDate+'.xlsx');}
-function downloadArchivedExcel(i){const a=(data.settings.archives||[])[i];if(!a)return;const rows=[['সদস্যের নাম','বিভাগ','জমা টাকা','মোট মিল','মিল রেট','মোট মিল খরচ','সদস্য পাবে','মেস পাবে'],...(a.members||[]).map(m=>[m.name,m.dept,m.deposit,m.meals,m.mealRate,m.cost,m.memberReceives,m.messReceives]),[],['মোট মিল',a.totalMeals],['মোট বাজার',a.totalBazar],['মিল রেট',a.mealRate],['সময়',a.startDate+' থেকে '+a.endDate]];saveRowsAsXlsx(rows,'APL_Archive_'+a.startDate+'_to_'+a.endDate+'.xlsx');}
+function downloadPeriodExcel(){const p=activePeriod();if(!p)return alert('আগে হিসাবের সময়সীমা নির্ধারণ করুন।');saveRowsAsXlsx(buildPeriodRows(p.startDate,p.endDate),'APL_Mess_'+p.startDate+'_to_'+p.endDate+'.xls');}
+function downloadArchivedExcel(i){const a=(data.settings.archives||[])[i];if(!a)return;const rows=[['সদস্যের নাম','বিভাগ','জমা টাকা','মোট মিল','মিল রেট','মোট মিল খরচ','সদস্য পাবে','মেস পাবে'],...(a.members||[]).map(m=>[m.name,m.dept,m.deposit,m.meals,m.mealRate,m.cost,m.memberReceives,m.messReceives]),[],['মোট মিল',a.totalMeals],['মোট বাজার',a.totalBazar],['মিল রেট',a.mealRate],['সময়',a.startDate+' থেকে '+a.endDate]];saveRowsAsXlsx(rows,'APL_Archive_'+a.startDate+'_to_'+a.endDate+'.xls');}
 
 // ========== MONTH DROPDOWNS ==========
 function populateMonths() {
