@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>Akij Stuff mass 2 v5.9 Period Manager</title>
+<title>Akij Stuff mass 2 v5.9.4 Android Excel Download</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; background: #f0f4f8; color: #1a202c; }
@@ -156,7 +156,7 @@
     <div style="text-align:center;margin-top:12px;">
       <button onclick="resetLogin()" style="background:none;border:none;color:#e53e3e;text-decoration:underline;cursor:pointer;font-size:0.85rem;">🔄 ডিফল্টে রিসেট করুন</button>
     </div>
-    <p class="version-text">v5.9 Period Manager</p>
+    <p class="version-text">v5.9.4 Android Excel Download</p>
     <p class="developer-text">👨‍💻 Developer: Nasim Uddin</p>
   </div>
 </div>
@@ -786,26 +786,43 @@ function buildPeriodRows(startDate,endDate){
  rows.push([]); rows.push(['মোট বাজার খরচ',r.totalBazar]); rows.push(['হিসাবের সময়সীমা',startDate+' থেকে '+endDate]);
  return rows;
 }
-function saveRowsAsXlsx(rows,fileName){
+async function saveRowsAsXlsx(rows,fileName){
  if(typeof XLSX==='undefined') return alert('Excel লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ চালু করে আবার চেষ্টা করুন।');
+ let a=null, url=null;
  try {
    const ws=XLSX.utils.aoa_to_sheet(rows);
    ws['!cols']=[{wch:24},{wch:18},{wch:16},{wch:12},{wch:12},{wch:18},{wch:16},{wch:16}];
    const wb=XLSX.utils.book_new();
    XLSX.utils.book_append_sheet(wb,ws,'মেস হিসাব');
-   // Generate a real .xlsx Blob so Android Chrome can download it reliably.
    const bytes=XLSX.write(wb,{bookType:'xlsx',type:'array'});
    const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
-   const url=URL.createObjectURL(blob);
-   const a=document.createElement('a');
-   a.href=url; a.download=(String(fileName||'APL_Mess_Report.xlsx').endsWith('.xlsx')?String(fileName):String(fileName)+'.xlsx');
-   a.style.display='none'; document.body.appendChild(a);
-   try { a.click(); } catch(clickError) { window.open(url,'_blank'); }
-   setTimeout(()=>{ try{a.remove();}catch(e){} try{URL.revokeObjectURL(url);}catch(e){} },60000);
-   alert('Excel ফাইল তৈরি করা হয়েছে। ফোনের Downloads ফোল্ডারে দেখুন। যদি ডাউনলোড শুরু না হয়, Chrome-এ অ্যাপের লিংক খুলে আবার চেষ্টা করুন।');
+   const name=(String(fileName||'APL_Mess_Report.xlsx').endsWith('.xlsx')?String(fileName):String(fileName)+'.xlsx');
+
+   // Android Chrome/WebView: prefer the native share sheet when file sharing is supported.
+   // The user can choose Files / Save to device from the Android share menu.
+   try {
+     const file=new File([blob],name,{type:blob.type,lastModified:Date.now()});
+     if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})) {
+       await navigator.share({files:[file],title:name,text:'APL MASS Excel হিসাব'});
+       alert('Android শেয়ার মেনু থেকে Files / Save to device নির্বাচন করে ফাইলটি সংরক্ষণ করুন।');
+       return;
+     }
+   } catch(shareErr) {
+     if(shareErr && shareErr.name==='AbortError') return; // User closed the share sheet.
+     console.warn('Native file sharing unavailable; trying browser download.',shareErr);
+   }
+
+   // Fallback for Android WebViews that support the HTML download attribute.
+   url=URL.createObjectURL(blob);
+   a=document.createElement('a');
+   a.href=url; a.download=name; a.setAttribute('type',blob.type);
+   a.style.position='fixed'; a.style.left='-9999px'; document.body.appendChild(a);
+   a.click();
+   setTimeout(()=>{ try{if(a)a.remove();}catch(e){} try{if(url)URL.revokeObjectURL(url);}catch(e){} },120000);
+   alert('ডাউনলোডের অনুরোধ পাঠানো হয়েছে। Downloads ফোল্ডার পরীক্ষা করুন। ফাইল না এলে এই অ্যাপের WebView ডাউনলোড সমর্থন করছে না—Chrome-এ একই লিংক খুলে ডাউনলোড করুন।');
  } catch(err) {
    console.error('Excel download failed:',err);
-   alert('Excel ফাইল তৈরি/ডাউনলোড করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।');
+   alert('Excel ফাইল তৈরি বা পাঠানো যায়নি। আবার চেষ্টা করুন।');
  }
 }
 function downloadPeriodExcel(){const p=activePeriod();if(!p)return alert('আগে হিসাবের সময়সীমা নির্ধারণ করুন।');saveRowsAsXlsx(buildPeriodRows(p.startDate,p.endDate),'APL_Mess_'+p.startDate+'_to_'+p.endDate+'.xlsx');}
